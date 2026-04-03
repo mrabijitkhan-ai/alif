@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISS Orbital Tracker - Real-Time 3D Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: #000;
+            color: #fff;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* Dashboard Panel */
+        .dashboard-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 25, 47, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            border-radius: 16px;
+            padding: 24px;
+            min-width: 320px;
+            box-shadow: 0 8px 32px rgba(0, 150, 255, 0.2);
+            z-index: 100;
+        }
+
+        .dashboard-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #64c8ff;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            border-bottom: 1px solid rgba(100, 200, 255, 0.3);
+            padding-bottom: 12px;
+        }
+
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .data-row:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .data-label {
+            font-size: 12px;
+            color: #8899a6;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .data-value {
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+        }
+
+        .data-value.lat { color: #4ecdc4; }
+        .data-value.lng { color: #ff6b6b; }
+        .data-value.alt { color: #ffe66d; }
+        .data-value.vel { color: #95e1d3; }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.active {
+            background: #4ecdc4;
+            box-shadow: 0 0 10px #4ecdc4;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.5s ease;
+        }
+
+        .loading-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader {
+            text-align: center;
+        }
+
+        .spinner {
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(100, 200, 255, 0.3);
+            border-top-color: #64c8ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            color: #64c8ff;
+            font-size: 14px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        /* Time Display */
+        .time-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(10, 25, 47, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            border-radius: 16px;
+            padding: 16px 24px;
+            text-align: right;
+            z-index: 100;
+        }
+
+        .utc-time {
+            font-size: 24px;
+            font-weight: 300;
+            color: #fff;
+            font-family: 'Courier New', monospace;
+        }
+
+        .utc-label {
+            font-size: 11px;
+            color: #8899a6;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-top: 4px;
+        }
+
+        /* Sun Position Indicator */
+        .sun-indicator {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 25, 47, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 200, 100, 0.3);
+            border-radius: 16px;
+            padding: 16px 24px;
+            text-align: center;
+            z-index: 100;
+        }
+
+        .sun-data {
+            display: flex;
+            gap: 30px;
+        }
+
+        .sun-data-item {
+            text-align: center;
+        }
+
+        .sun-data-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: #ffc864;
+            font-family: 'Courier New', monospace;
+        }
+
+        .sun-data-label {
+            font-size: 10px;
+            color: #8899a6;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 4px;
+        }
+
+        /* Legend */
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(10, 25, 47, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            border-radius: 16px;
+            padding: 16px;
+            z-index: 100;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 11px;
+            color: #8899a6;
+        }
+
+        .legend-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            margin-right: 8px;
+        }
+
+        .legend-color.iss {
+            background: #4ecdc4;
+            box-shadow: 0 0 10px #4ecdc4;
+        }
+
+        .legend-color.sunlit {
+            background: linear-gradient(135deg, #4a90d9, #1a4a7a);
+        }
+
+        .legend-color.dark {
+            background: #0a1a2f;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loading-overlay">
+        <div class="loader">
+            <div class="spinner"></div>
+            <div class="loading-text">Initializing Tracking System...</div>
+        </div>
+    </div>
+
+    <!-- Dashboard Panel -->
+    <div class="dashboard-panel">
+        <div class="dashboard-title">
+            <span class="status-indicator active"></span>
+            ISS Live Tracker
+        </div>
+        <div class="data-row">
+            <span class="data-label">Latitude</span>
+            <span class="data-value lat" id="latitude">--.----</span>
+        </div>
+        <div class="data-row">
+            <span class="data-label">Longitude</span>
+            <span class="data-value lng" id="longitude">--.----</span>
+        </div>
+        <div class="data-row">
+            <span class="data-label">Altitude</span>
+            <span class="data-value alt" id="altitude">--.-- km</span>
+        </div>
+        <div class="data-row">
+            <span class="data-label">Velocity</span>
+            <span class="data-value vel" id="velocity">--.-- km/h</span>
+        </div>
+        <div class="data-row">
+            <span class="data-label">Last Update</span>
+            <span class="data-value" id="last-update">--:--:--</span>
+        </div>
+    </div>
+
+    <!-- Time Display -->
+    <div class="time-display">
+        <div class="utc-time" id="utc-time">--:--:--</div>
+        <div class="utc-label">Coordinated Universal Time</div>
+    </div>
+
+    <!-- Sun Position Indicator -->
+    <div class="sun-indicator">
+        <div class="sun-data">
+            <div class="sun-data-item">
+                <div class="sun-data-value" id="sun-lat">--.----</div>
+                <div class="sun-data-label">Sub-Solar Latitude</div>
+            </div>
+            <div class="sun-data-item">
+                <div class="sun-data-value" id="sun-lng">--.----</div>
+                <div class="sun-data-label">Sub-Solar Longitude</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend">
+        <div class="legend-item">
+            <div class="legend-color iss"></div>
+            <span>International Space Station</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color sunlit"></div>
+            <span>Day Side</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color dark"></div>
+            <span>Night Side</span>
+        </div>
+    </div>
+
+    <!-- Three.js and Dependencies -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
+    <script>
+        // ============================================
+        // ISS ORBITAL TRACKER - MAIN APPLICATION
+        // ============================================
+
+        class ISSTracker {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.controls = null;
+                this.earth = null;
+                this.issMesh = null;
+                this.issGlow = null;
+                this.composer = null;
+                
+                this.issData = null;
+                this.updateInterval = 5000; // 5 seconds
+                this.lastUpdate = null;
+                
+                this.earthRadius = 5;
+                this.issAltitude = 0.08; // Scaled altitude above Earth surface
+                
+                this.init();
+                this.createScene();
+                this.createEarth();
+                this.createISS();
+                this.setupPostProcessing();
+                this.animate();
+                this.startDataFetch();
+                this.startTimeUpdate();
+            }
+
+            init() {
+                // Create scene
+                this.scene = new THREE.Scene();
+                
+                // Create camera
+                this.camera = new THREE.PerspectiveCamera(
+                    45,
+                    window.innerWidth / window.innerHeight,
+                    0.1,
+                    1000
+                );
+                this.camera.position.set(0, 0, 15);
+                
+                // Create renderer
+                this.renderer = new THREE.WebGLRenderer({ 
+                    antialias: true,
+                    alpha: true
+                });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.0;
+                
+                document.getElementById('canvas-container').appendChild(this.renderer.domElement);
+                
+                // Create controls
+                this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.controls.enableDamping = true;
+                this.controls.dampingFactor = 0.05;
+                this.controls.minDistance = 6;
+                this.controls.maxDistance = 50;
+                this.controls.rotateSpeed = 0.5;
+                
+                // Handle resize
+                window.addEventListener('resize', () => this.onWindowResize(), false);
+            }
+
+            createScene() {
+                // Ambient light (minimal for night side visibility)
+                const ambientLight = new THREE.AmbientLight(0x111122, 0.3);
+                this.scene.add(ambientLight);
+                
+                // Directional light representing the Sun
+                this.sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
+                this.sunLight.position.set(100, 0, 0);
+                this.scene.add(this.sunLight);
+                
+                // Add subtle rim lighting
+                const rimLight = new THREE.DirectionalLight(0x4466aa, 0.3);
+                rimLight.position.set(-50, 20, -50);
+                this.scene.add(rimLight);
+            }
+
+            createEarth() {
+                const textureLoader = new THREE.TextureLoader();
+                
+                // High-resolution Blue Marble texture
+                const earthGeometry = new THREE.SphereGeometry(this.earthRadius, 128, 128);
+                
+                // Load textures
+                const earthMaterial = new THREE.MeshPhongMaterial({
+                    map: textureLoader.load('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg'),
+                    bumpMap: textureLoader.load('https://unpkg.com/three-globe/example/img/earth-topology.png'),
+                    bumpScale: 0.05,
+                    specularMap: textureLoader.load('https://unpkg.com/three-globe/example/img/earth-water.png'),
+                    specular: new THREE.Color(0x333333),
+                    shininess: 15
+                });
+                
+                this.earth = new THREE.Mesh(earthGeometry, earthMaterial);
+                this.scene.add(this.earth);
+                
+                // Add atmosphere glow
+                const atmosphereGeometry = new THREE.SphereGeometry(this.earthRadius + 0.15, 64, 64);
+                const atmosphereMaterial = new THREE.ShaderMaterial({
+                    vertexShader: `
+                        varying vec3 vNormal;
+                        void main() {
+                            vNormal = normalize(normalMatrix * normal);
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        }
+                    `,
+                    fragmentShader: `
+                        varying vec3 vNormal;
+                        void main() {
+                            float intensity = pow(0.7 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.0);
+                            gl_FragColor = vec4(0.3, 0.6, 1.0, 1.0) * intensity;
+                        }
+                    `,
+                    blending: THREE.AdditiveBlending,
+                    side: THREE.BackSide,
+                    transparent: true
+                });
+                
+                const atmosphere = new THREE.Mesh(atmosphereGeometry, atmosphereMaterial);
+                this.scene.add(atmosphere);
+                
+                // Add stars background
+                this.createStarfield();
+            }
+
+            createStarfield() {
+                const starGeometry = new THREE.BufferGeometry();
+                const starCount = 10000;
+                const positions = new Float32Array(starCount * 3);
+                
+                for (let i = 0; i < starCount * 3; i += 3) {
+                    const radius = 500 + Math.random() * 500;
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos(2 * Math.random() - 1);
+                    
+                    positions[i] = radius * Math.sin(phi) * Math.cos(theta);
+                    positions[i + 1] = radius * Math.sin(phi) * Math.sin(theta);
+                    positions[i + 2] = radius * Math.cos(phi);
+                }
+                
+                starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                
+                const starMaterial = new THREE.PointsMaterial({
+                    color: 0xffffff,
+                    size: 0.5,
+                    transparent: true,
+                    opacity: 0.8
+                });
+                
+                const stars = new THREE.Points(starGeometry, starMaterial);
+                this.scene.add(stars);
+            }
+
+            createISS() {
+                // Create ISS beacon with glass-morphic appearance
+                const issGroup = new THREE.Group();
+                
+                // Main ISS body (glowing core)
+                const coreGeometry = new THREE.OctahedronGeometry(0.15, 0);
+                const coreMaterial = new THREE.MeshPhysicalMaterial({
+                    color: 0x4ecdc4,
+                    metalness: 0.9,
+                    roughness: 0.1,
+                    transmission: 0.9,
+                    thickness: 0.5,
+                    clearcoat: 1.0,
+                    clearcoatRoughness: 0.1,
+                    emissive: 0x4ecdc4,
+                    emissiveIntensity: 0.5
+                });
+                
+                const core = new THREE.Mesh(coreGeometry, coreMaterial);
+                issGroup.add(core);
+                
+                // Outer glow shell
+                const glowGeometry = new THREE.SphereGeometry(0.25, 32, 32);
+                const glowMaterial = new THREE.ShaderMaterial({
+                    vertexShader: `
+                        varying vec3 vNormal;
+                        void main() {
+                            vNormal = normalize(normalMatrix * normal);
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        }
+                    `,
+                    fragmentShader: `
+                        varying vec3 vNormal;
+                        uniform float time;
+                        void main() {
+                            float intensity = pow(0.5 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.0);
+                            float pulse = 0.5 + 0.5 * sin(time * 2.0);
+                            vec3 color = mix(vec3(0.31, 0.80, 0.77), vec3(0.59, 0.89, 0.82), pulse);
+                            gl_FragColor = vec4(color, intensity * 0.8);
+                        }
+                    `,
+                    uniforms: {
+                        time: { value: 0 }
+                    },
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    side: THREE.FrontSide,
+                    depthWrite: false
+                });
+                
+                const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+                glow.material.uniforms.time.value = 0;
+                issGroup.add(glow);
+                this.issGlow = glow;
+                
+                // Orbital trail (faint line showing recent path)
+                const trailGeometry = new THREE.BufferGeometry();
+                const trailPoints = [];
+                for (let i = 0; i < 50; i++) {
+                    trailPoints.push(new THREE.Vector3(0, 0, 0));
+                }
+                trailGeometry.setFromPoints(trailPoints);
+                
+                const trailMaterial = new THREE.LineBasicMaterial({
+                    color: 0x4ecdc4,
+                    transparent: true,
+                    opacity: 0.3,
+                    linewidth: 1
+                });
+                
+                const trail = new THREE.Line(trailGeometry, trailMaterial);
+                trail.userData = { points: trailPoints };
+                issGroup.add(trail);
+                
+                this.issMesh = issGroup;
+                this.issMesh.trail = trail;
+                this.scene.add(this.issMesh);
+                
+                // Add point light at ISS position
+                const issLight = new THREE.PointLight(0x4ecdc4, 1, 10);
+                this.issMesh.add(issLight);
+            }
+
+            setupPostProcessing() {
+                this.composer = new THREE.EffectComposer(this.renderer);
+                
+                const renderPass = new THREE.RenderPass(this.scene, this.camera);
+                this.composer.addPass(renderPass);
+                
+                // Bloom effect for ISS glow
+                const bloomPass = new THREE.UnrealBloomPass(
+                    new THREE.Vector2(window.innerWidth, window.innerHeight),
+                    1.5,  // strength
+                    0.4,  // radius
+                    0.85  // threshold
+                );
+                bloomPass.strength = 2.0;
+                bloomPass.radius = 0.5;
+                bloomPass.threshold = 0.1;
+                this.composer.addPass(bloomPass);
+            }
+
+            // Calculate Sub-Solar Point based on UTC time
+            calculateSubSolarPoint(date) {
+                // Convert to Julian Date
+                const year = date.getUTCFullYear();
+                const month = date.getUTCMonth() + 1;
+                const day = date.getUTCDate();
+                const hour = date.getUTCHours();
+                const minute = date.getUTCMinutes();
+                const second = date.getUTCSeconds();
+                
+                // Julian Date calculation
+                const a = Math.floor((14 - month) / 12);
+                const y = year + 4800 - a;
+                const m = month + 12 * a - 3;
+                
+                const jd = day + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) 
+                         - Math.floor(y / 100) + Math.floor(y / 400) - 32045 
+                         + (hour - 12) / 24 + minute / 1440 + second / 86400;
+                
+                // Days since J2000.0
+                const n = jd - 2451545.0;
+                
+                // Mean longitude of the Sun
+                const L = (280.460 + 0.9856474 * n) % 360;
+                
+                // Mean anomaly of the Sun
+                const g = (357.528 + 0.9856003 * n) % 360;
+                const gRad = g * Math.PI / 180;
+                
+                // Ecliptic longitude
+                const lambda = L + 1.915 * Math.sin(gRad) + 0.020 * Math.sin(2 * gRad);
+                const lambdaRad = lambda * Math.PI / 180;
+                
+                // Obliquity of the ecliptic
+                const epsilon = 23.439 - 0.0000004 * n;
+                const epsilonRad = epsilon * Math.PI / 180;
+                
+                // Right Ascension and Declination
+                const ra = Math.atan2(Math.cos(epsilonRad) * Math.sin(lambdaRad), Math.cos(lambdaRad));
+                const dec = Math.asin(Math.sin(epsilonRad) * Math.sin(lambdaRad));
+                
+                // Greenwich Mean Sidereal Time
+                const gmst = (280.46061837 + 360.98564736629 * n + 0.000387933 * Math.pow(n, 2)) % 360;
+                const gmstRad = gmst * Math.PI / 180;
+                
+                // Sub-solar point longitude
+                let subSolarLon = (gmst - ra * 180 / Math.PI) % 360;
+                if (subSolarLon > 180) subSolarLon -= 360;
+                if (subSolarLon < -180) subSolarLon += 360;
+                
+                // Sub-solar point latitude (equals declination)
+                const subSolarLat = dec * 180 / Math.PI;
+                
+                return {
+                    latitude: subSolarLat,
+                    longitude: subSolarLon
+                };
+            }
+
+            updateSunPosition() {
+                const now = new Date();
+                const subSolar = this.calculateSubSolarPoint(now);
+                
+                // Update sun light direction
+                const sunLonRad = subSolar.longitude * Math.PI / 180;
+                const sunLatRad = subSolar.latitude * Math.PI / 180;
+                
+                const sunX = Math.cos(sunLatRad) * Math.cos(sunLonRad);
+                const sunY = Math.sin(sunLatRad);
+                const sunZ = Math.cos(sunLatRad) * Math.sin(sunLonRad);
+                
+                this.sunLight.position.set(sunX * 100, sunY * 100, sunZ * 100);
+                
+                // Update UI
+                document.getElementById('sun-lat').textContent = subSolar.latitude.toFixed(4);
+                document.getElementById('sun-lng').textContent = subSolar.longitude.toFixed(4);
+                
+                return subSolar;
+            }
+
+            async fetchISSData() {
+                try {
+                    const response = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+                    
+                    if (!response.ok) {
+                        throw new Error('Failed to fetch ISS data');
+                    }
+                    
+                    const data = await response.json();
+                    this.issData = data;
+                    
+                    // Update UI
+                    this.updateDashboard(data);
+                    
+                    // Update ISS position
+                    this.updateISSPosition(data);
+                    
+                    // Hide loading overlay on first successful fetch
+                    const loadingOverlay = document.getElementById('loading-overlay');
+                    if (loadingOverlay && !loadingOverlay.classList.contains('hidden')) {
+                        loadingOverlay.classList.add('hidden');
+                    }
+                    
+                    this.lastUpdate = new Date();
+                } catch (error) {
+                    console.error('Error fetching ISS data:', error);
+                    document.getElementById('last-update').textContent = 'Connection Error';
+                }
+            }
+
+            updateDashboard(data) {
+                document.getElementById('latitude').textContent = data.latitude.toFixed(4);
+                document.getElementById('longitude').textContent = data.longitude.toFixed(4);
+                document.getElementById('altitude').textContent = data.altitude.toFixed(2) + ' km';
+                
+                // Calculate velocity (API provides velocity in km/h)
+                const velocity = data.velocity;
+                document.getElementById('velocity').textContent = velocity.toFixed(2) + ' km/h';
+                
+                // Format timestamp
+                const timestamp = new Date(data.timestamp * 1000);
+                const timeStr = timestamp.toISOString().substr(11, 8);
+                document.getElementById('last-update').textContent = timeStr + ' UTC';
+            }
+
+            updateISSPosition(data) {
+                // Convert lat/lon to 3D coordinates
+                const latRad = data.latitude * Math.PI / 180;
+                const lonRad = data.longitude * Math.PI / 180;
+                
+                // Calculate ISS distance from Earth center (Earth radius + altitude)
+                const earthRadiusKm = 6371;
+                const issDistance = earthRadiusKm + data.altitude;
+                const scale = this.earthRadius / earthRadiusKm;
+                const radius = (earthRadiusKm + data.altitude) * scale;
+                
+                // Convert spherical to Cartesian coordinates
+                // Note: In Three.js, Y is up, so we adjust accordingly
+                const x = radius * Math.cos(latRad) * Math.sin(lonRad);
+                const y = radius * Math.sin(latRad);
+                const z = radius * Math.cos(latRad) * Math.cos(lonRad);
+                
+                // Smoothly interpolate to new position
+                if (this.issMesh) {
+                    this.issMesh.position.x = x;
+                    this.issMesh.position.y = y;
+                    this.issMesh.position.z = z;
+                    
+                    // Make ISS always face outward from Earth
+                    this.issMesh.lookAt(new THREE.Vector3(0, 0, 0));
+                    this.issMesh.rotateX(Math.PI);
+                    
+                    // Update trail
+                    this.updateTrail(x, y, z);
+                }
+            }
+
+            updateTrail(x, y, z) {
+                if (this.issMesh && this.issMesh.trail) {
+                    const trail = this.issMesh.trail;
+                    const points = trail.userData.points;
+                    
+                    // Add new position at the beginning
+                    points.unshift(new THREE.Vector3(x, y, z));
+                    points.pop(); // Remove oldest point
+                    
+                    // Update geometry
+                    trail.geometry.setFromPoints(points);
+                }
+            }
+
+            startTimeUpdate() {
+                setInterval(() => {
+                    const now = new Date();
+                    const timeStr = now.toISOString().substr(11, 8);
+                    document.getElementById('utc-time').textContent = timeStr;
+                }, 1000);
+            }
+
+            startDataFetch() {
+                // Initial fetch
+                this.fetchISSData();
+                
+                // Set up recurring fetch every 5 seconds
+                setInterval(() => {
+                    this.fetchISSData();
+                }, this.updateInterval);
+            }
+
+            onWindowResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                
+                if (this.composer) {
+                    this.composer.setSize(window.innerWidth, window.innerHeight);
+                }
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                // Update controls
+                this.controls.update();
+                
+                // Update sun position based on real time
+                this.updateSunPosition();
+                
+                // Update ISS glow animation
+                if (this.issGlow) {
+                    this.issGlow.material.uniforms.time.value += 0.016;
+                    this.issGlow.rotation.y += 0.01;
+                    this.issGlow.rotation.z += 0.005;
+                }
+                
+                // Rotate Earth slowly (optional, can be disabled for accuracy)
+                // this.earth.rotation.y += 0.0001;
+                
+                // Render with post-processing
+                if (this.composer) {
+                    this.composer.render();
+                } else {
+                    this.renderer.render(this.scene, this.camera);
+                }
+            }
+        }
+
+        // Initialize the tracker when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            window.issTracker = new ISSTracker();
+        });
+    </script>
+</body>
+</html>
